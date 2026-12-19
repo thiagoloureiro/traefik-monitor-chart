@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "Dockerfile"
+      - "traefik-monitor/**"
+      - ".github/workflows/ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Lint and render
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Compile application
+        run: python3 -m py_compile app/server.py
+
+      - name: Install Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.19.1
+
+      - name: Lint chart
+        run: helm lint traefik-monitor --set auth.enabled=false
+
+      - name: Render chart
+        run: |
+          helm template traefik-monitor traefik-monitor \
+            --set auth.users='admin:$2y$05$abcdefghijklmnopqrstuuJHYvQxHkqFzqFqKqKqKqKqKqKqKqKqKq' \
+            --set ingress.enabled=true \
+            --set ingress.host=monitor.example.com

@@ -1,0 +1,88 @@
+replicaCount: 1
+
+image:
+  repository: thiagoguaru/traefik-ui-dashboard
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+# Traefik pods to watch. Leave namespace empty to use the release namespace.
+traefik:
+  namespace: ""
+  labelSelector: app.kubernetes.io/name=traefik
+  # Dashboard host used by the "Hide self" toggle. Leave empty to disable.
+  selfHost: ""
+
+retentionDays: 14
+maxRows: 500000
+
+persistence:
+  enabled: true
+  existingClaim: ""
+  storageClass: ""
+  accessMode: ReadWriteOnce
+  size: 2Gi
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+rbac:
+  create: true
+
+service:
+  type: ClusterIP
+  port: 80
+  targetPort: 8080
+
+ingress:
+  enabled: false
+  className: traefik
+  host: ""
+  path: /
+  pathType: Prefix
+  annotations: {}
+  tls: []
+
+# Traefik BasicAuth in front of the dashboard.
+# Generate a hash with: htpasswd -nbB admin 'your-password'
+auth:
+  enabled: true
+  realm: Traefik Traffic Monitor
+  existingSecret: ""
+  # htpasswd line, for example: admin:$2y$05$...
+  users: ""
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 96Mi
+  limits:
+    cpu: 500m
+    memory: 384Mi
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  privileged: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+podAnnotations: {}

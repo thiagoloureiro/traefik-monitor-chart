@@ -1,0 +1,30 @@
+Traefik Traffic & Security Monitor is installed.
+
+1. Traefik must emit JSON access logs and keep the headers this dashboard uses:
+
+   --accesslog=true
+   --accesslog.format=json
+   --accesslog.fields.headers.names.User-Agent=keep
+   --accesslog.fields.headers.names.Referer=keep
+   --accesslog.fields.headers.names.CF-Connecting-IP=keep
+   --accesslog.fields.headers.names.CF-IPCountry=keep
+   --accesslog.fields.headers.names.X-Forwarded-For=keep
+   --accesslog.fields.headers.names.X-Real-IP=keep
+
+2. Reach the dashboard:
+
+{{- if .Values.ingress.enabled }}
+   http{{ if .Values.ingress.tls }}s{{ end }}://{{ .Values.ingress.host }}{{ .Values.ingress.path | default "/" }}
+{{- else }}
+   kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "traefik-monitor.fullname" . }} 8080:{{ .Values.service.port }}
+   Then open http://127.0.0.1:8080
+{{- end }}
+
+{{- if .Values.auth.enabled }}
+
+3. Basic auth is enabled through Traefik middleware {{ include "traefik-monitor.fullname" . }}-auth.
+   Secret: {{ include "traefik-monitor.authSecretName" . }}
+{{- end }}
+
+Image: {{ include "traefik-monitor.image" . }}
+Watching Traefik pods in namespace {{ include "traefik-monitor.traefikNamespace" . }} with selector {{ .Values.traefik.labelSelector }}.

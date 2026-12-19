@@ -1,0 +1,928 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Traefik Traffic &amp; Security Monitor</title>
+<style>
+  :root {
+    --bg: #070b14;
+    --bg-card: #0f1624;
+    --bg-card-2: #141d30;
+    --border: #1e293b;
+    --border-hover: #334155;
+    --text: #e2e8f0;
+    --text-dim: #94a3b8;
+    --text-muted: #64748b;
+    --green: #10b981;
+    --blue: #38bdf8;
+    --indigo: #818cf8;
+    --amber: #f59e0b;
+    --orange: #fb923c;
+    --red: #f43f5e;
+    --purple: #a78bfa;
+    --radius: 12px;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 13px;
+    line-height: 1.45;
+    min-height: 100vh;
+  }
+  .wrap { max-width: 1520px; margin: 0 auto; padding: 18px 20px 48px; }
+
+  /* Header */
+  header {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border); margin-bottom: 16px;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .logo {
+    width: 38px; height: 38px; border-radius: 10px;
+    background: linear-gradient(135deg, #0ea5e9, #6366f1);
+    display: grid; place-items: center; font-weight: 800; font-size: 16px; color: #fff;
+    box-shadow: 0 0 24px rgba(14,165,233,0.3);
+  }
+  .brand h1 { font-size: 17px; font-weight: 700; letter-spacing: -0.02em; }
+  .brand .sub { font-size: 11.5px; color: var(--text-dim); display: flex; align-items: center; gap: 8px; margin-top: 2px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); display: inline-block; box-shadow: 0 0 8px var(--green); animation: pulse 2s infinite; }
+  .dot.err { background: var(--red); box-shadow: 0 0 8px var(--red); }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .seg { display: inline-flex; background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px; padding: 2px; }
+  .seg button {
+    background: transparent; border: none; color: var(--text-dim); padding: 5px 10px;
+    border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; transition: all .15s;
+  }
+  .seg button:hover { color: var(--text); }
+  .seg button.active { background: #1e293b; color: #fff; }
+  select, input[type="text"] {
+    background: var(--bg-card); border: 1px solid var(--border); color: var(--text);
+    padding: 6px 10px; border-radius: 8px; font-size: 12px; outline: none;
+  }
+  select:focus, input[type="text"]:focus { border-color: var(--blue); }
+  .btn {
+    background: var(--bg-card); border: 1px solid var(--border); color: var(--text);
+    padding: 6px 11px; border-radius: 8px; font-size: 12px; font-weight: 600;
+    cursor: pointer; transition: all .15s; display: inline-flex; align-items: center; gap: 5px;
+  }
+  .btn:hover { background: var(--bg-card-2); border-color: var(--border-hover); }
+  .btn.primary { background: rgba(56,189,248,0.14); border-color: rgba(56,189,248,0.35); color: var(--blue); }
+  .toggle-lbl { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-dim); cursor: pointer; padding: 5px 9px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px; }
+  .toggle-lbl input { accent-color: var(--blue); }
+
+  /* Active filter chips */
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .chips:empty { display: none; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: rgba(56,189,248,0.12); border: 1px solid rgba(56,189,248,0.35);
+    color: var(--blue); border-radius: 999px; padding: 3px 10px; font-size: 11.5px; font-weight: 600;
+  }
+  .chip button { background: none; border: none; color: inherit; cursor: pointer; font-weight: 800; font-size: 13px; line-height: 1; }
+
+  /* KPI Grid */
+  .kpis { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; margin-bottom: 16px; }
+  @media (max-width: 1200px) { .kpis { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 680px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
+  .kpi {
+    background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 14px 16px; position: relative; overflow: hidden;
+  }
+  .kpi.alert { border-color: rgba(244,63,94,0.45); background: linear-gradient(180deg, rgba(244,63,94,0.09), var(--bg-card)); }
+  .kpi-lbl { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-dim); font-weight: 600; }
+  .kpi-val { font-size: 26px; font-weight: 800; font-family: var(--mono); font-variant-numeric: tabular-nums; margin-top: 6px; letter-spacing: -0.02em; }
+  .kpi-sub { font-size: 11.5px; color: var(--text-dim); margin-top: 4px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .c-green { color: var(--green); }
+  .c-blue { color: var(--blue); }
+  .c-amber { color: var(--amber); }
+  .c-red { color: var(--red); }
+  .c-purple { color: var(--purple); }
+  .c-orange { color: var(--orange); }
+
+  /* Cards & Grids */
+  .grid-main { display: grid; grid-template-columns: 2fr 1fr; gap: 14px; margin-bottom: 16px; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 16px; }
+  .grid-3 { display: grid; grid-template-columns: 1.1fr 1.1fr 1fr; gap: 14px; margin-bottom: 16px; }
+  @media (max-width: 1100px) { .grid-main, .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 15px 16px; display: flex; flex-direction: column; min-width: 0;
+  }
+  .card-hd {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    margin-bottom: 12px; flex-wrap: wrap;
+  }
+  .card-title { font-size: 13.5px; font-weight: 700; letter-spacing: -0.01em; display: flex; align-items: center; gap: 8px; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 999px;
+    font-size: 10.5px; font-weight: 700; font-family: var(--mono); text-transform: uppercase; white-space: nowrap;
+  }
+  .b-human { background: rgba(16,185,129,0.14); color: var(--green); border: 1px solid rgba(16,185,129,0.3); }
+  .b-bot { background: rgba(56,189,248,0.14); color: var(--blue); border: 1px solid rgba(56,189,248,0.3); }
+  .b-scanner { background: rgba(245,158,11,0.14); color: var(--amber); border: 1px solid rgba(245,158,11,0.3); }
+  .b-attack { background: rgba(244,63,94,0.16); color: var(--red); border: 1px solid rgba(244,63,94,0.4); }
+  .b-critical { background: rgba(244,63,94,0.22); color: #fda4af; border: 1px solid rgba(244,63,94,0.55); }
+  .b-high { background: rgba(251,146,60,0.18); color: var(--orange); border: 1px solid rgba(251,146,60,0.45); }
+  .b-medium { background: rgba(245,158,11,0.15); color: var(--amber); border: 1px solid rgba(245,158,11,0.4); }
+  .b-low { background: rgba(148,163,184,0.14); color: #cbd5e1; border: 1px solid rgba(148,163,184,0.3); }
+  .b-2xx { background: rgba(16,185,129,0.14); color: var(--green); }
+  .b-3xx { background: rgba(56,189,248,0.14); color: var(--blue); }
+  .b-4xx { background: rgba(245,158,11,0.15); color: var(--amber); }
+  .b-5xx { background: rgba(244,63,94,0.18); color: var(--red); }
+
+  /* Charts */
+  .chart-box { position: relative; width: 100%; height: 225px; }
+  .chart-legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 11.5px; color: var(--text-dim); margin-top: 8px; }
+  .leg-item { display: inline-flex; align-items: center; gap: 5px; }
+  .leg-sw { width: 10px; height: 10px; border-radius: 3px; }
+  .tooltip {
+    position: fixed; pointer-events: none; z-index: 999; display: none;
+    background: #0b1120; border: 1px solid #334155; border-radius: 8px; padding: 8px 10px;
+    font-size: 11.5px; box-shadow: 0 10px 30px rgba(0,0,0,0.6); font-family: var(--mono);
+  }
+
+  /* Donut + Bars */
+  .donut-wrap { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; margin-bottom: 14px; }
+  .donut-stats { flex: 1; min-width: 140px; display: flex; flex-direction: column; gap: 7px; }
+  .d-row { display: flex; align-items: center; justify-content: space-between; font-size: 12px; cursor: pointer; padding: 3px 6px; border-radius: 6px; }
+  .d-row:hover { background: var(--bg-card-2); }
+  .bar-list { display: flex; flex-direction: column; gap: 8px; }
+  .bar-row { display: flex; flex-direction: column; gap: 3px; }
+  .bar-top { display: flex; justify-content: space-between; font-size: 12px; gap: 8px; }
+  .bar-track { height: 6px; background: #1e293b; border-radius: 999px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 999px; transition: width .3s; }
+
+  /* Tables */
+  .tbl-wrap { overflow-x: auto; max-height: 360px; overflow-y: auto; }
+  .tbl-wrap.tall { max-height: 520px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th {
+    text-align: left; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.05em;
+    color: var(--text-muted); padding: 7px 8px; border-bottom: 1px solid var(--border);
+    position: sticky; top: 0; background: var(--bg-card); z-index: 2; white-space: nowrap;
+  }
+  td { padding: 7px 8px; border-bottom: 1px solid rgba(30,41,59,0.55); vertical-align: middle; }
+  tr:hover td { background: rgba(30,41,59,0.35); }
+  .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  .trunc { max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; vertical-align: bottom; }
+  .trunc-sm { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; vertical-align: bottom; }
+  .clickable { cursor: pointer; color: var(--blue); }
+  .clickable:hover { text-decoration: underline; }
+  .empty { text-align: center; padding: 28px 12px; color: var(--text-muted); font-size: 12.5px; }
+
+  /* Log detail drawer */
+  .detail-row td { background: #0a101d !important; padding: 10px 14px; font-family: var(--mono); font-size: 11.5px; }
+  .detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px 16px; }
+  .detail-k { color: var(--text-muted); font-size: 10.5px; text-transform: uppercase; }
+  .detail-v { color: var(--text); word-break: break-all; margin-top: 2px; }
+
+  /* Tabs */
+  .tabs { display: inline-flex; gap: 4px; background: #0b1120; padding: 2px; border-radius: 7px; border: 1px solid var(--border); }
+  .tabs button { background: none; border: none; color: var(--text-dim); padding: 4px 9px; border-radius: 5px; font-size: 11.5px; font-weight: 600; cursor: pointer; }
+  .tabs button.active { background: #1e293b; color: #fff; }
+
+  .log-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .log-filters input[type="text"] { flex: 1; min-width: 220px; }
+  .mini-bar { display: flex; height: 6px; width: 70px; background: #1e293b; border-radius: 999px; overflow: hidden; }
+  .method { font-weight: 700; font-family: var(--mono); font-size: 11px; color: #cbd5e1; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="logo">T</div>
+      <div>
+        <h1>Traefik Traffic &amp; Security Monitor</h1>
+        <div class="sub">
+          <span class="dot" id="liveDot"></span>
+          <span id="collectorInfo">Connecting to Traefik log stream...</span>
+        </div>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="seg" id="windowSeg">
+        <button data-w="15m">15m</button>
+        <button data-w="1h" class="active">1h</button>
+        <button data-w="6h">6h</button>
+        <button data-w="24h">24h</button>
+        <button data-w="7d">7d</button>
+        <button data-w="all">All</button>
+      </div>
+      <select id="hostSelect" title="Filter by Host">
+        <option value="">All Domains</option>
+      </select>
+      <label class="toggle-lbl" title="Exclude requests to this monitor dashboard">
+        <input type="checkbox" id="excludeSelf" checked> Hide self
+      </label>
+      <select id="refreshSelect" title="Auto-refresh interval">
+        <option value="5000" selected>Auto: 5s</option>
+        <option value="15000">Auto: 15s</option>
+        <option value="30000">Auto: 30s</option>
+        <option value="0">Paused</option>
+      </select>
+      <button class="btn" id="exportBtn" title="Download filtered CSV">CSV</button>
+      <button class="btn primary" id="refreshBtn">Refresh</button>
+    </div>
+  </header>
+
+  <div class="chips" id="activeChips"></div>
+
+  <!-- KPI Cards -->
+  <section class="kpis">
+    <div class="kpi">
+      <div class="kpi-lbl">Total Requests</div>
+      <div class="kpi-val" id="kTotal">-</div>
+      <div class="kpi-sub"><span id="kRpm">- req/min</span></div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-lbl">Status Health</div>
+      <div class="kpi-val c-green" id="k2xxPct">-</div>
+      <div class="kpi-sub">
+        <span class="c-amber" id="k4xx">4xx: 0</span>
+        <span class="c-red" id="k5xx">5xx: 0</span>
+      </div>
+    </div>
+    <div class="kpi" id="kpiAttackCard">
+      <div class="kpi-lbl">Attacks &amp; Probes</div>
+      <div class="kpi-val c-red" id="kAttacks">-</div>
+      <div class="kpi-sub" id="kAttackPct">0% of traffic</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-lbl">Bots &amp; Scanners</div>
+      <div class="kpi-val c-amber" id="kAuto">-</div>
+      <div class="kpi-sub">
+        <span class="c-blue" id="kBots">Bots: 0</span>
+        <span class="c-amber" id="kScanners">Scan: 0</span>
+      </div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-lbl">Unique IPs</div>
+      <div class="kpi-val c-blue" id="kIps">-</div>
+      <div class="kpi-sub" id="kCountries">0 countries</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-lbl">Latency / Traffic</div>
+      <div class="kpi-val c-purple" id="kLatency">-</div>
+      <div class="kpi-sub">
+        <span id="kP95">P95: -</span>
+        <span id="kBytes">0 B</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Charts Row -->
+  <section class="grid-main">
+    <div class="card">
+      <div class="card-hd">
+        <div class="card-title">Traffic Over Time</div>
+        <div class="tabs" id="chartModeTabs">
+          <button data-m="status" class="active">By Status Code</button>
+          <button data-m="category">By Traffic Type</button>
+        </div>
+      </div>
+      <div class="chart-box" id="tsChart"></div>
+      <div class="chart-legend" id="tsLegend"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-hd">
+        <div class="card-title">Traffic Composition &amp; Status Codes</div>
+      </div>
+      <div class="donut-wrap">
+        <div id="donutChart" style="width:126px;height:126px;flex-shrink:0;"></div>
+        <div class="donut-stats" id="donutStats"></div>
+      </div>
+      <div style="border-top:1px solid var(--border);padding-top:10px;margin-top:auto;">
+        <div style="font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted);margin-bottom:8px;font-weight:700;">Exact Status Codes</div>
+        <div class="bar-list" id="statusBars"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Security & Attack Intelligence -->
+  <section class="grid-main">
+    <div class="card">
+      <div class="card-hd">
+        <div class="card-title">Detected Attacks &amp; Suspicious Probes <span class="badge b-attack" id="attackFeedCount">0</span></div>
+        <span style="font-size:11.5px;color:var(--text-muted)">Click an IP or host to filter</span>
+      </div>
+      <div class="tbl-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Severity</th>
+              <th>Threat Type</th>
+              <th>Client IP</th>
+              <th>Host &amp; Path</th>
+              <th>Status</th>
+              <th>User-Agent</th>
+            </tr>
+          </thead>
+          <tbody id="attacksTbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hd">
+        <div class="card-title">Attack Vectors &amp; Bot Agents</div>
+        <div class="tabs" id="secSideTabs">
+          <button data-t="attacks" class="active">Attacks</button>
+          <button data-t="bots">Bots &amp; Scanners</button>
+          <button data-t="countries">Countries</button>
+        </div>
+      </div>
+      <div class="bar-list" id="secSideBars" style="overflow-y:auto;max-height:330px;"></div>
+    </div>
+  </section>
+
+  <!-- Domains / Top IPs / Top Paths -->
+  <section class="grid-3">
+    <div class="card">
+      <div class="card-hd"><div class="card-title">Domains / Hosts</div></div>
+      <div class="tbl-wrap">
+        <table>
+          <thead>
+            <tr><th>Host</th><th>Reqs</th><th>2xx/4xx/5xx</th><th>Attacks</th><th>Avg ms</th></tr>
+          </thead>
+          <tbody id="hostsTbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hd"><div class="card-title">Top Client IPs</div></div>
+      <div class="tbl-wrap">
+        <table>
+          <thead>
+            <tr><th>IP</th><th>CC</th><th>Reqs</th><th>Err</th><th>Class</th></tr>
+          </thead>
+          <tbody id="ipsTbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hd">
+        <div class="card-title">Top Paths</div>
+        <div class="tabs" id="pathTabs">
+          <button data-p="all" class="active">All</button>
+          <button data-p="errors">4xx / 5xx</button>
+        </div>
+      </div>
+      <div class="tbl-wrap">
+        <table>
+          <thead>
+            <tr><th>Path</th><th>Reqs</th><th>Info</th></tr>
+          </thead>
+          <tbody id="pathsTbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- Live Request Stream -->
+  <section class="card">
+    <div class="card-hd">
+      <div class="card-title">Live Request Explorer <span class="badge b-bot" id="logCountBadge">0</span></div>
+      <span style="font-size:11.5px;color:var(--text-muted)">Click any row for full headers, router, service &amp; latency details</span>
+    </div>
+    <div class="log-filters">
+      <input type="text" id="searchInput" placeholder="Search path, IP, host, user-agent, attack tag...">
+      <div class="seg" id="catSeg">
+        <button data-c="" class="active">All Types</button>
+        <button data-c="attack">Attacks</button>
+        <button data-c="scanner">Scanners</button>
+        <button data-c="bot">Bots</button>
+        <button data-c="human">Human</button>
+      </div>
+      <div class="seg" id="statusSeg">
+        <button data-s="" class="active">All Codes</button>
+        <button data-s="2xx">2xx</button>
+        <button data-s="3xx">3xx</button>
+        <button data-s="4xx">4xx</button>
+        <button data-s="5xx">5xx</button>
+      </div>
+    </div>
+    <div class="tbl-wrap tall">
+      <table>
+        <thead>
+          <tr>
+            <th>Time</th>
+            <th>Status</th>
+            <th>Method</th>
+            <th>Host</th>
+            <th>Path</th>
+            <th>Client IP</th>
+            <th>Type</th>
+            <th>Latency</th>
+            <th>Size</th>
+          </tr>
+        </thead>
+        <tbody id="logsTbody"></tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<div class="tooltip" id="tooltip"></div>
+
+<script>
+const state = {
+  window: '1h',
+  host: '',
+  ip: '',
+  category: '',
+  status_class: '',
+  q: '',
+  exclude_self: true,
+  chartMode: 'status',
+  secSide: 'attacks',
+  pathTab: 'all',
+  refreshMs: 5000,
+  timer: null,
+  lastOverview: null,
+  expandedLogId: null,
+};
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const fmtNum = n => Number(n || 0).toLocaleString();
+const fmtBytes = b => {
+  b = Number(b || 0);
+  if (b < 1024) return b + ' B';
+  if (b < 1048576) return (b/1024).toFixed(1) + ' KB';
+  if (b < 1073741824) return (b/1048576).toFixed(2) + ' MB';
+  return (b/1073741824).toFixed(2) + ' GB';
+};
+const fmtTime = ts => {
+  const d = new Date(ts * 1000);
+  return d.toLocaleTimeString([], {hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit'});
+};
+const fmtShort = ts => {
+  const d = new Date(ts * 1000);
+  if (state.window === '7d' || state.window === 'all') {
+    return (d.getMonth()+1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2,'0') + ':00';
+  }
+  return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
+};
+const ccFlag = cc => {
+  if (!cc || cc === '--' || cc.length !== 2 || !/^[A-Z]{2}$/.test(cc)) return '🌐';
+  return String.fromCodePoint(...[...cc].map(c => 127397 + c.charCodeAt(0)));
+};
+
+function qsParams(extra = {}) {
+  const p = new URLSearchParams();
+  p.set('window', state.window);
+  p.set('exclude_self', state.exclude_self ? '1' : '0');
+  if (state.host) p.set('host', state.host);
+  if (state.ip) p.set('ip', state.ip);
+  if (state.category) p.set('category', state.category);
+  if (state.status_class) p.set('status_class', state.status_class);
+  if (state.q) p.set('q', state.q);
+  for (const [k, v] of Object.entries(extra)) p.set(k, v);
+  return p.toString();
+}
+
+function renderChips() {
+  const el = document.getElementById('activeChips');
+  const chips = [];
+  if (state.host) chips.push(['Host: ' + state.host, () => { state.host = ''; document.getElementById('hostSelect').value = ''; loadAll(); }]);
+  if (state.ip) chips.push(['IP: ' + state.ip, () => { state.ip = ''; loadAll(); }]);
+  if (state.category) chips.push(['Type: ' + state.category, () => { setCat(''); }]);
+  if (state.status_class) chips.push(['Status: ' + state.status_class, () => { setStatus(''); }]);
+  if (state.q) chips.push(['Search: ' + state.q, () => { state.q = ''; document.getElementById('searchInput').value = ''; loadAll(); }]);
+  el.innerHTML = '';
+  for (const [label, fn] of chips) {
+    const span = document.createElement('span');
+    span.className = 'chip';
+    span.innerHTML = `${esc(label)} <button title="Clear">&times;</button>`;
+    span.querySelector('button').onclick = fn;
+    el.appendChild(span);
+  }
+}
+
+function setHost(h) { state.host = h; document.getElementById('hostSelect').value = h; loadAll(); }
+function setIp(ip) { state.ip = ip; loadAll(); }
+function setCat(c) {
+  state.category = c;
+  document.querySelectorAll('#catSeg button').forEach(b => b.classList.toggle('active', b.dataset.c === c));
+  loadAll();
+}
+function setStatus(s) {
+  state.status_class = s;
+  document.querySelectorAll('#statusSeg button').forEach(b => b.classList.toggle('active', b.dataset.s === s));
+  loadAll();
+}
+
+function renderOverview(d) {
+  state.lastOverview = d;
+  const k = d.kpis;
+  const col = d.collector || {};
+
+  // Header status
+  const dot = document.getElementById('liveDot');
+  const info = document.getElementById('collectorInfo');
+  const pods = (col.pods || []).join(', ') || 'none';
+  if (col.status === 'streaming') {
+    dot.className = 'dot';
+    info.textContent = `Live stream (${pods}) • ${fmtNum(col.lines_ingested)} events captured`;
+  } else {
+    dot.className = 'dot err';
+    info.textContent = `Collector: ${col.status || 'unknown'} ${col.last_error ? '• ' + col.last_error : ''}`;
+  }
+
+  // Host selector options
+  const sel = document.getElementById('hostSelect');
+  const prev = state.host;
+  sel.innerHTML = '<option value="">All Domains</option>' +
+    (d.all_hosts || []).map(h => `<option value="${esc(h)}" ${h===prev?'selected':''}>${esc(h)}</option>`).join('');
+
+  // KPIs
+  document.getElementById('kTotal').textContent = fmtNum(k.total);
+  document.getElementById('kRpm').textContent = `${k.rpm} req/min`;
+  const okPct = k.total ? ((k.s2xx + k.s3xx) / k.total * 100).toFixed(1) + '%' : '—';
+  document.getElementById('k2xxPct').textContent = okPct;
+  document.getElementById('k4xx').textContent = `4xx: ${fmtNum(k.s4xx)}`;
+  document.getElementById('k5xx').textContent = `5xx: ${fmtNum(k.s5xx)}`;
+  document.getElementById('kAttacks').textContent = fmtNum(k.attack);
+  document.getElementById('kAttackPct').textContent = k.total ? `${(k.attack/k.total*100).toFixed(1)}% of traffic` : 'No traffic yet';
+  document.getElementById('kpiAttackCard').classList.toggle('alert', k.attack > 0);
+  const autoCount = (k.bot || 0) + (k.scanner || 0);
+  document.getElementById('kAuto').textContent = k.total ? (autoCount / k.total * 100).toFixed(1) + '%' : '0%';
+  document.getElementById('kBots').textContent = `Bots: ${fmtNum(k.bot)}`;
+  document.getElementById('kScanners').textContent = `Scan: ${fmtNum(k.scanner)}`;
+  document.getElementById('kIps').textContent = fmtNum(k.unique_ips);
+  document.getElementById('kCountries').textContent = `${k.countries} ${k.countries === 1 ? 'country' : 'countries'}`;
+  document.getElementById('kLatency').textContent = `${k.avg_ms} ms`;
+  document.getElementById('kP95').textContent = `P95: ${k.p95_ms} ms`;
+  document.getElementById('kBytes').textContent = fmtBytes(k.total_bytes);
+
+  renderTimeSeries(d.timeseries || []);
+  renderDonut(k);
+  renderStatusBars(d.status_codes || [], k.total);
+  renderAttacksTable(d.recent_attacks || []);
+  renderSecSide(d);
+  renderHostsTable(d.hosts || []);
+  renderIpsTable(d.top_ips || []);
+  renderPathsTable(d);
+}
+
+function renderTimeSeries(series) {
+  const box = document.getElementById('tsChart');
+  const legend = document.getElementById('tsLegend');
+  const mode = state.chartMode;
+  const defs = mode === 'status'
+    ? [
+        {key: 's2xx', label: '2xx OK', color: '#10b981'},
+        {key: 's3xx', label: '3xx Redirect', color: '#38bdf8'},
+        {key: 's4xx', label: '4xx Client Err', color: '#f59e0b'},
+        {key: 's5xx', label: '5xx Server Err', color: '#f43f5e'},
+      ]
+    : [
+        {key: 'human', label: 'Human', color: '#10b981'},
+        {key: 'bot', label: 'Good Bots', color: '#38bdf8'},
+        {key: 'scanner', label: 'Scanners', color: '#f59e0b'},
+        {key: 'attack', label: 'Attacks', color: '#f43f5e'},
+      ];
+
+  legend.innerHTML = defs.map(x => `<span class="leg-item"><span class="leg-sw" style="background:${x.color}"></span>${x.label}</span>`).join('');
+
+  if (!series.length) {
+    box.innerHTML = '<div class="empty">Waiting for Traefik access log events...</div>';
+    return;
+  }
+
+  const W = 800, H = 220, padL = 42, padR = 12, padT = 10, padB = 26;
+  const plotW = W - padL - padR, plotH = H - padT - padB;
+  const maxVal = Math.max(...series.map(s => defs.reduce((a, f) => a + (s[f.key] || 0), 0)), 1);
+  const bw = Math.max(plotW / series.length - 2, 2);
+  const step = plotW / series.length;
+
+  let grid = '';
+  for (let i = 0; i <= 4; i++) {
+    const y = padT + plotH - (plotH * i / 4);
+    const v = Math.round(maxVal * i / 4);
+    grid += `<line x1="${padL}" y1="${y}" x2="${W-padR}" y2="${y}" stroke="#1e293b" stroke-dasharray="3,3"/>`;
+    grid += `<text x="${padL-6}" y="${y+3}" fill="#64748b" font-size="10" text-anchor="end" font-family="monospace">${v}</text>`;
+  }
+
+  let bars = '';
+  const labelEvery = Math.max(Math.ceil(series.length / 8), 1);
+  series.forEach((pt, idx) => {
+    const x = padL + idx * step + 1;
+    let yAcc = padT + plotH;
+    defs.forEach(f => {
+      const val = pt[f.key] || 0;
+      if (val > 0) {
+        const h = Math.max((val / maxVal) * plotH, 1.5);
+        yAcc -= h;
+        bars += `<rect x="${x.toFixed(1)}" y="${yAcc.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" fill="${f.color}" rx="1.5"/>`;
+      }
+    });
+    bars += `<rect x="${x.toFixed(1)}" y="${padT}" width="${step.toFixed(1)}" height="${plotH}" fill="transparent" data-idx="${idx}" class="ts-hit"/>`;
+    if (idx % labelEvery === 0) {
+      bars += `<text x="${(x + bw/2).toFixed(1)}" y="${H-6}" fill="#64748b" font-size="10" text-anchor="middle" font-family="monospace">${fmtShort(pt.bucket_ts)}</text>`;
+    }
+  });
+
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="100%" preserveAspectRatio="none">${grid}${bars}</svg>`;
+
+  const tip = document.getElementById('tooltip');
+  box.querySelectorAll('.ts-hit').forEach(el => {
+    el.addEventListener('mousemove', e => {
+      const pt = series[Number(el.dataset.idx)];
+      const dt = new Date(pt.bucket_ts * 1000).toLocaleString();
+      const rows = defs.map(f => `<div style="color:${f.color}">${f.label}: <b>${fmtNum(pt[f.key])}</b></div>`).join('');
+      tip.innerHTML = `<div style="color:#94a3b8;margin-bottom:4px">${dt}</div><div>Total: <b>${fmtNum(pt.total)}</b></div>${rows}`;
+      tip.style.display = 'block';
+      tip.style.left = Math.min(e.clientX + 14, window.innerWidth - 220) + 'px';
+      tip.style.top = (e.clientY - 12) + 'px';
+    });
+    el.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
+  });
+}
+
+function renderDonut(k) {
+  const segs = [
+    {key: 'human', label: 'Human', val: k.human || 0, color: '#10b981'},
+    {key: 'bot', label: 'Good Bots', val: k.bot || 0, color: '#38bdf8'},
+    {key: 'scanner', label: 'Scanners', val: k.scanner || 0, color: '#f59e0b'},
+    {key: 'attack', label: 'Attacks', val: k.attack || 0, color: '#f43f5e'},
+  ];
+  const total = segs.reduce((a, s) => a + s.val, 0);
+  const r = 46, c = 2 * Math.PI * r;
+  let offset = 0;
+  let circles = `<circle cx="63" cy="63" r="${r}" fill="none" stroke="#1e293b" stroke-width="15"/>`;
+  if (total > 0) {
+    segs.forEach(s => {
+      if (s.val <= 0) return;
+      const frac = s.val / total;
+      const dash = frac * c;
+      circles += `<circle cx="63" cy="63" r="${r}" fill="none" stroke="${s.color}" stroke-width="15" stroke-dasharray="${dash.toFixed(2)} ${c.toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 63 63)"/>`;
+      offset += dash;
+    });
+  }
+  document.getElementById('donutChart').innerHTML = `
+    <svg viewBox="0 0 126 126" width="126" height="126">
+      ${circles}
+      <text x="63" y="60" text-anchor="middle" fill="#e2e8f0" font-size="16" font-weight="800" font-family="monospace">${fmtNum(total)}</text>
+      <text x="63" y="75" text-anchor="middle" fill="#64748b" font-size="9.5" font-family="sans-serif">REQUESTS</text>
+    </svg>`;
+
+  document.getElementById('donutStats').innerHTML = segs.map(s => {
+    const pct = total ? (s.val / total * 100).toFixed(1) : '0.0';
+    return `<div class="d-row" onclick="setCat('${s.key}')">
+      <span class="leg-item"><span class="leg-sw" style="background:${s.color}"></span>${s.label}</span>
+      <span class="mono"><b>${fmtNum(s.val)}</b> <span style="color:var(--text-muted)">(${pct}%)</span></span>
+    </div>`;
+  }).join('');
+}
+
+function renderStatusBars(codes, total) {
+  const el = document.getElementById('statusBars');
+  if (!codes.length) { el.innerHTML = '<div class="empty" style="padding:10px">No status codes yet</div>'; return; }
+  const colorOf = sc => ({'2xx':'#10b981','3xx':'#38bdf8','4xx':'#f59e0b','5xx':'#f43f5e'}[sc] || '#94a3b8');
+  el.innerHTML = codes.slice(0, 6).map(r => {
+    const pct = total ? (r.count / total * 100) : 0;
+    return `<div class="bar-row" style="cursor:pointer" onclick="setStatus('${r.status_class}')">
+      <div class="bar-top">
+        <span class="mono"><span class="badge b-${r.status_class}">${r.status}</span></span>
+        <span class="mono">${fmtNum(r.count)} <span style="color:var(--text-muted)">(${pct.toFixed(1)}%)</span></span>
+      </div>
+      <div class="bar-track"><div class="bar-fill" style="width:${Math.max(pct,1.5)}%;background:${colorOf(r.status_class)}"></div></div>
+    </div>`;
+  }).join('');
+}
+
+function renderAttacksTable(rows) {
+  document.getElementById('attackFeedCount').textContent = rows.length;
+  const tb = document.getElementById('attacksTbody');
+  if (!rows.length) {
+    tb.innerHTML = '<tr><td colspan="7" class="empty">No attacks or suspicious probes detected in this window 🎉</td></tr>';
+    return;
+  }
+  tb.innerHTML = rows.map(r => `<tr>
+    <td class="mono" style="white-space:nowrap;color:var(--text-dim)">${fmtTime(r.ts)}</td>
+    <td><span class="badge b-${r.severity}">${esc(r.severity)}</span></td>
+    <td><span class="badge b-${r.category}">${esc(r.subcategory)}</span></td>
+    <td class="mono" style="white-space:nowrap">${ccFlag(r.country)} <span class="clickable" onclick="setIp('${esc(r.client_ip)}')">${esc(r.client_ip)}</span></td>
+    <td>
+      <span class="clickable" style="font-size:11px" onclick="setHost('${esc(r.host)}')">${esc(r.host)}</span><br>
+      <span class="mono trunc" title="${esc(r.path)}" style="color:#f8fafc">${esc(r.method)} ${esc(r.path)}</span>
+    </td>
+    <td><span class="badge b-${Math.floor(r.status/100)}xx">${r.status}</span></td>
+    <td><span class="trunc-sm" style="color:var(--text-dim)" title="${esc(r.user_agent)}">${esc(r.user_agent || '(empty)')}</span></td>
+  </tr>`).join('');
+}
+
+function renderSecSide(d) {
+  const el = document.getElementById('secSideBars');
+  let items = [];
+  if (state.secSide === 'attacks') {
+    const rows = d.attack_types || [];
+    const max = Math.max(...rows.map(r => r.count), 1);
+    items = rows.map(r => ({
+      left: `<span class="badge b-${r.severity}">${esc(r.severity)}</span> ${esc(r.subcategory)}`,
+      right: `${fmtNum(r.count)} (${r.ips} IPs)`,
+      pct: r.count / max * 100,
+      color: r.severity === 'critical' ? '#f43f5e' : r.severity === 'high' ? '#fb923c' : '#f59e0b',
+    }));
+  } else if (state.secSide === 'bots') {
+    const rows = d.bot_types || [];
+    const max = Math.max(...rows.map(r => r.count), 1);
+    items = rows.map(r => ({
+      left: esc(r.subcategory),
+      right: fmtNum(r.count),
+      pct: r.count / max * 100,
+      color: '#38bdf8',
+    }));
+  } else {
+    const rows = d.countries || [];
+    const max = Math.max(...rows.map(r => r.total), 1);
+    items = rows.map(r => ({
+      left: `${ccFlag(r.country)} <b>${esc(r.country)}</b>` + (r.attacks ? ` <span class="badge b-attack">${r.attacks} atk</span>` : ''),
+      right: fmtNum(r.total),
+      pct: r.total / max * 100,
+      color: r.attacks > 0 ? '#f59e0b' : '#818cf8',
+    }));
+  }
+  if (!items.length) {
+    el.innerHTML = '<div class="empty">No data in this window</div>';
+    return;
+  }
+  el.innerHTML = items.map(it => `<div class="bar-row">
+    <div class="bar-top"><span>${it.left}</span><span class="mono" style="color:var(--text-dim)">${it.right}</span></div>
+    <div class="bar-track"><div class="bar-fill" style="width:${Math.max(it.pct,2)}%;background:${it.color}"></div></div>
+  </div>`).join('');
+}
+
+function renderHostsTable(rows) {
+  const tb = document.getElementById('hostsTbody');
+  if (!rows.length) { tb.innerHTML = '<tr><td colspan="5" class="empty">No domains recorded yet</td></tr>'; return; }
+  tb.innerHTML = rows.map(r => {
+    const t = Math.max(r.total, 1);
+    const p2 = (r.s2xx / t * 100).toFixed(1), p4 = (r.s4xx / t * 100).toFixed(1), p5 = (r.s5xx / t * 100).toFixed(1);
+    return `<tr>
+      <td><span class="clickable mono" onclick="setHost('${esc(r.host)}')">${esc(r.host)}</span></td>
+      <td class="mono">${fmtNum(r.total)}</td>
+      <td><div class="mini-bar" title="2xx:${r.s2xx} 4xx:${r.s4xx} 5xx:${r.s5xx}">
+        <div style="width:${p2}%;background:#10b981"></div>
+        <div style="width:${p4}%;background:#f59e0b"></div>
+        <div style="width:${p5}%;background:#f43f5e"></div>
+      </div></td>
+      <td class="mono">${r.attacks ? `<span class="badge b-attack">${r.attacks}</span>` : '<span style="color:var(--text-muted)">0</span>'}</td>
+      <td class="mono" style="color:var(--text-dim)">${r.avg_ms}</td>
+    </tr>`;
+  }).join('');
+}
+
+function renderIpsTable(rows) {
+  const tb = document.getElementById('ipsTbody');
+  if (!rows.length) { tb.innerHTML = '<tr><td colspan="5" class="empty">No IPs recorded yet</td></tr>'; return; }
+  tb.innerHTML = rows.map(r => {
+    const cls = r.attacks > 0 ? ['attack', `${r.attacks} atk`]
+      : r.scanners > r.total / 2 ? ['scanner', 'scanner']
+      : r.bots > r.total / 2 ? ['bot', 'bot']
+      : ['human', 'human'];
+    return `<tr>
+      <td class="mono"><span class="clickable" onclick="setIp('${esc(r.client_ip)}')">${esc(r.client_ip)}</span></td>
+      <td>${ccFlag(r.country)} <span class="mono" style="font-size:11px;color:var(--text-dim)">${esc(r.country)}</span></td>
+      <td class="mono">${fmtNum(r.total)}</td>
+      <td class="mono" style="color:${r.errors ? 'var(--amber)' : 'var(--text-muted)'}">${fmtNum(r.errors)}</td>
+      <td><span class="badge b-${cls[0]}">${cls[1]}</span></td>
+    </tr>`;
+  }).join('');
+}
+
+function renderPathsTable(d) {
+  const tb = document.getElementById('pathsTbody');
+  const rows = state.pathTab === 'errors' ? (d.top_error_paths || []) : (d.top_paths || []);
+  if (!rows.length) { tb.innerHTML = '<tr><td colspan="3" class="empty">No paths in this window</td></tr>'; return; }
+  tb.innerHTML = rows.map(r => `<tr>
+    <td>
+      <span style="font-size:10.5px;color:var(--text-muted)">${esc(r.host)}</span><br>
+      <span class="mono trunc-sm" title="${esc(r.path)}">${esc(r.path)}</span>
+    </td>
+    <td class="mono">${fmtNum(r.total)}</td>
+    <td class="mono">${state.pathTab === 'errors'
+      ? `<span class="badge b-${Math.floor(r.status/100)}xx">${r.status}</span>`
+      : `<span style="color:var(--text-dim)">${r.avg_ms}ms</span>`}</td>
+  </tr>`).join('');
+}
+
+function renderLogs(logs) {
+  document.getElementById('logCountBadge').textContent = logs.length;
+  const tb = document.getElementById('logsTbody');
+  if (!logs.length) {
+    tb.innerHTML = '<tr><td colspan="9" class="empty">No requests match current filters</td></tr>';
+    return;
+  }
+  const html = [];
+  for (const r of logs) {
+    const exp = state.expandedLogId === r.id;
+    html.push(`<tr style="cursor:pointer" onclick="toggleLog(${r.id})">
+      <td class="mono" style="white-space:nowrap;color:var(--text-dim)">${fmtTime(r.ts)}</td>
+      <td><span class="badge b-${r.status_class}">${r.status}</span></td>
+      <td class="method">${esc(r.method)}</td>
+      <td class="mono" style="white-space:nowrap">${esc(r.host)}</td>
+      <td><span class="mono trunc" title="${esc(r.path)}">${esc(r.path)}</span></td>
+      <td class="mono" style="white-space:nowrap">${ccFlag(r.country)} <span class="clickable" onclick="event.stopPropagation();setIp('${esc(r.client_ip)}')">${esc(r.client_ip)}</span></td>
+      <td style="white-space:nowrap"><span class="badge b-${r.category}">${esc(r.subcategory || r.category)}</span></td>
+      <td class="mono" style="color:var(--text-dim);white-space:nowrap">${r.duration_ms} ms</td>
+      <td class="mono" style="color:var(--text-dim);white-space:nowrap">${fmtBytes(r.bytes)}</td>
+    </tr>`);
+    if (exp) {
+      html.push(`<tr class="detail-row"><td colspan="9"><div class="detail-grid">
+        <div><div class="detail-k">Timestamp (UTC)</div><div class="detail-v">${new Date(r.ts*1000).toISOString()}</div></div>
+        <div><div class="detail-k">Protocol / Scheme</div><div class="detail-v">${esc(r.protocol)} / ${esc(r.scheme)}</div></div>
+        <div><div class="detail-k">Router</div><div class="detail-v">${esc(r.router || '-')}</div></div>
+        <div><div class="detail-k">Service</div><div class="detail-v">${esc(r.service || '-')}</div></div>
+        <div><div class="detail-k">Severity / Threat Tags</div><div class="detail-v">${esc(r.severity)} ${r.threat_tags ? '• ' + esc(r.threat_tags) : ''}</div></div>
+        <div><div class="detail-k">Referer</div><div class="detail-v">${esc(r.referer || '-')}</div></div>
+        <div style="grid-column:1/-1"><div class="detail-k">Full Path</div><div class="detail-v">${esc(r.path)}</div></div>
+        <div style="grid-column:1/-1"><div class="detail-k">User-Agent</div><div class="detail-v">${esc(r.user_agent || '(empty)')}</div></div>
+      </div></td></tr>`);
+    }
+  }
+  tb.innerHTML = html.join('');
+}
+
+let cachedLogs = [];
+function toggleLog(id) {
+  state.expandedLogId = (state.expandedLogId === id) ? null : id;
+  renderLogs(cachedLogs);
+}
+
+async function loadAll() {
+  renderChips();
+  try {
+    const [ovRes, lgRes] = await Promise.all([
+      fetch('/api/overview?' + qsParams()),
+      fetch('/api/logs?' + qsParams({limit: 150})),
+    ]);
+    if (ovRes.ok) renderOverview(await ovRes.json());
+    if (lgRes.ok) {
+      const data = await lgRes.json();
+      cachedLogs = data.logs || [];
+      renderLogs(cachedLogs);
+    }
+  } catch (e) {
+    console.error('Fetch error', e);
+  }
+}
+
+function resetTimer() {
+  if (state.timer) clearInterval(state.timer);
+  if (state.refreshMs > 0) state.timer = setInterval(loadAll, state.refreshMs);
+}
+
+// Event bindings
+document.querySelectorAll('#windowSeg button').forEach(b => b.onclick = () => {
+  state.window = b.dataset.w;
+  document.querySelectorAll('#windowSeg button').forEach(x => x.classList.toggle('active', x === b));
+  loadAll();
+});
+document.querySelectorAll('#chartModeTabs button').forEach(b => b.onclick = () => {
+  state.chartMode = b.dataset.m;
+  document.querySelectorAll('#chartModeTabs button').forEach(x => x.classList.toggle('active', x === b));
+  if (state.lastOverview) renderTimeSeries(state.lastOverview.timeseries || []);
+});
+document.querySelectorAll('#secSideTabs button').forEach(b => b.onclick = () => {
+  state.secSide = b.dataset.t;
+  document.querySelectorAll('#secSideTabs button').forEach(x => x.classList.toggle('active', x === b));
+  if (state.lastOverview) renderSecSide(state.lastOverview);
+});
+document.querySelectorAll('#pathTabs button').forEach(b => b.onclick = () => {
+  state.pathTab = b.dataset.p;
+  document.querySelectorAll('#pathTabs button').forEach(x => x.classList.toggle('active', x === b));
+  if (state.lastOverview) renderPathsTable(state.lastOverview);
+});
+document.querySelectorAll('#catSeg button').forEach(b => b.onclick = () => setCat(b.dataset.c));
+document.querySelectorAll('#statusSeg button').forEach(b => b.onclick = () => setStatus(b.dataset.s));
+document.getElementById('hostSelect').onchange = e => setHost(e.target.value);
+document.getElementById('excludeSelf').onchange = e => { state.exclude_self = e.target.checked; loadAll(); };
+document.getElementById('refreshSelect').onchange = e => { state.refreshMs = Number(e.target.value); resetTimer(); };
+document.getElementById('refreshBtn').onclick = loadAll;
+document.getElementById('exportBtn').onclick = () => { window.location.href = '/api/export?' + qsParams(); };
+
+let searchDebounce = null;
+document.getElementById('searchInput').oninput = e => {
+  clearTimeout(searchDebounce);
+  searchDebounce = setTimeout(() => { state.q = e.target.value.trim(); loadAll(); }, 250);
+};
+
+loadAll();
+resetTimer();
+</script>
+</body>
+</html>

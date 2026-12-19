@@ -1,0 +1,168 @@
+name: Publish image, chart, and release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "Dockerfile"
+      - ".dockerignore"
+      - "traefik-monitor/**"
+      - ".github/workflows/publish.yml"
+      - "README.md"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  docker:
+    name: Build and push image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      image: ${{ steps.meta.outputs.image }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: meta
+        run: |
+          set -euo pipefail
+          VERSION="$(awk '/^appVersion:/{gsub(/"/, "", $2); print $2}' traefik-monitor/Chart.yaml)"
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Chart appVersion must look like 0.1.0 (got '${VERSION}')."
+            exit 1
+          fi
+          IMAGE="thiagoguaru/traefik-ui-dashboard"
+          {
+            echo "version=${VERSION}"
+            echo "image=${IMAGE}"
+            echo "tags<<EOF"
+            echo "${IMAGE}:latest"
+            echo "${IMAGE}:${VERSION}"
+            echo "${IMAGE}:sha-${GITHUB_SHA::7}"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_HUB_USERNAME }}
+          password: ${{ secrets.DOCKER_HUB_PASSWORD }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          push: true
+          platforms: linux/amd64
+          provenance: false
+          sbom: false
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/thiagoloureiro/traefik-monitor-chart
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ steps.meta.outputs.version }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  chart:
+    name: Package chart and publish release
+    needs: docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.19.1
+
+      - name: Lint chart
+        run: |
+          helm lint traefik-monitor --set auth.enabled=false
+          helm template traefik-monitor traefik-monitor \
+            --set auth.users='admin:$2y$05$abcdefghijklmnopqrstuuJHYvQxHkqFzqFqKqKqKqKqKqKqKqKqKq' \
+            --set ingress.enabled=true \
+            --set ingress.host=monitor.example.com \
+            >/dev/null
+
+      - name: Package chart
+        id: package
+        env:
+          VERSION: ${{ needs.docker.outputs.version }}
+          CHART_VERSION: ""
+        run: |
+          set -euo pipefail
+          CHART_VERSION="$(awk '/^version:/{print $2}' traefik-monitor/Chart.yaml)"
+          ARCHIVE="traefik-monitor-${CHART_VERSION}.tgz"
+          helm package traefik-monitor --destination .
+          helm repo index --url "https://thiagoloureiro.github.io/traefik-monitor-chart/" --merge index.yaml .
+          {
+            echo "chart_version=${CHART_VERSION}"
+            echo "archive=${ARCHIVE}"
+            echo "tag=traefik-monitor-${CHART_VERSION}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Commit chart repository files
+        env:
+          CHART_VERSION: ${{ steps.package.outputs.chart_version }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.yaml "traefik-monitor-${CHART_VERSION}.tgz"
+          if git diff --cached --quiet; then
+            echo "Chart repository files are already up to date."
+            exit 0
+          fi
+          git commit -m "Publish Helm chart ${CHART_VERSION} [skip ci]"
+          git pull --rebase origin main
+          git push origin HEAD:main
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.package.outputs.tag }}
+          ARCHIVE: ${{ steps.package.outputs.archive }}
+          CHART_VERSION: ${{ steps.package.outputs.chart_version }}
+          IMAGE: ${{ needs.docker.outputs.image }}
+          VERSION: ${{ needs.docker.outputs.version }}
+        run: |
+          set -euo pipefail
+          NOTES="$(cat <<EOF
+          Traefik Traffic & Security Monitor ${CHART_VERSION}
+
+          Helm repository:
+          \`\`\`bash
+          helm repo add traefik-monitor https://thiagoloureiro.github.io/traefik-monitor-chart/
+          helm repo update
+          helm install traefik-monitor traefik-monitor/traefik-monitor -n traefik --create-namespace \\
+            --set auth.users="\$(htpasswd -nbB admin 'change-me')"
+          \`\`\`
+
+          Image: [\`${IMAGE}:${VERSION}\`](https://hub.docker.com/r/${IMAGE}/tags)
+          Also tagged \`latest\` and \`sha-${GITHUB_SHA::7}\`.
+          EOF
+          )"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "traefik-monitor ${CHART_VERSION}" --notes "$NOTES"
+            gh release upload "$TAG" "$ARCHIVE" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" "$ARCHIVE" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "traefik-monitor ${CHART_VERSION}" --notes "$NOTES"
+          fi

@@ -1,0 +1,35 @@
+apiVersion: v1
+entries:
+  traefik-monitor:
+  - annotations:
+      artifacthub.io/license: Apache-2.0
+      artifacthub.io/links: |
+        - name: Chart
+          url: https://github.com/thiagoloureiro/traefik-monitor-chart
+        - name: Image
+          url: https://hub.docker.com/r/thiagoguaru/traefik-ui-dashboard
+    apiVersion: v2
+    appVersion: 0.1.0
+    created: "2026-12-19T09:40:44.424035-05:00"
+    description: Traefik traffic and security monitor. Streams JSON access logs, classifies
+      humans, bots, scanners, and attacks, and serves a dashboard.
+    digest: 15e738b74eea03279fd97ffa9d3a9c60cddf156323ae292d79fb35dcabdcf96a
+    home: https://github.com/thiagoloureiro/traefik-monitor-chart
+    keywords:
+    - traefik
+    - monitoring
+    - dashboard
+    - security
+    - ingress
+    kubeVersion: '>=1.24.0-0'
+    maintainers:
+    - name: thiagoloureiro
+      url: https://github.com/thiagoloureiro
+    name: traefik-monitor
+    sources:
+    - https://github.com/thiagoloureiro/traefik-monitor-chart
+    type: application
+    urls:
+    - https://thiagoloureiro.github.io/traefik-monitor-chart/traefik-monitor-0.1.0.tgz
+    version: 0.1.0
+generated: "2026-12-19T09:40:44.423518-05:00"

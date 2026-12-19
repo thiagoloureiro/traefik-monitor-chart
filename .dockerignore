@@ -1,0 +1,10 @@
+.git
+.github
+.gitignore
+.helmignore
+*.md
+*.tgz
+index.yaml
+index.html
+traefik-monitor
+scripts
