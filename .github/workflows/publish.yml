@@ -9,7 +9,6 @@ on:
       - ".dockerignore"
       - "traefik-monitor/**"
       - ".github/workflows/publish.yml"
-      - "README.md"
   workflow_dispatch:
 
 permissions:
