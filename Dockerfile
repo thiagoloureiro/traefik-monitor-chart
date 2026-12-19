@@ -1,18 +1,23 @@
-FROM python:3.12-slim
-RUN apt-get update && apt-get upgrade -y
+# syntax=docker/dockerfile:1
+
+# DHI runtime images have no shell or package manager, so create writable
+# directories in the dev stage and copy them into the final image.
+FROM dhi.io/python:3.12-dev AS build
+
+RUN mkdir -p /runtime/app /runtime/data \
+    && chown -R 65532:65532 /runtime/app /runtime/data
+
+FROM dhi.io/python:3.12
 
 LABEL org.opencontainers.image.title="traefik-ui-dashboard" \
       org.opencontainers.image.description="Traefik traffic and security monitor dashboard" \
       org.opencontainers.image.source="https://github.com/thiagoloureiro/traefik-monitor-chart"
 
-RUN groupadd --gid 1000 monitor \
-    && useradd --uid 1000 --gid 1000 --home-dir /app --shell /usr/sbin/nologin monitor \
-    && mkdir -p /app /data /tmp \
-    && chown -R 1000:1000 /app /data /tmp
-
 WORKDIR /app
 
-COPY --chown=1000:1000 app/server.py app/index.html app/favicon.ico app/favicon.png app/apple-touch-icon.png /app/
+COPY --from=build --chown=65532:65532 /runtime/app/ /app/
+COPY --from=build --chown=65532:65532 /runtime/data/ /data/
+COPY --chown=65532:65532 app/server.py app/index.html app/favicon.ico app/favicon.png app/apple-touch-icon.png /app/
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -22,13 +27,14 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     TRAEFIK_NAMESPACE=traefik \
     RETENTION_DAYS=14
 
-USER 1000:1000
+USER 65532:65532
 
 EXPOSE 8080
 
 VOLUME ["/data"]
 
+# Exec form is required: the DHI runtime image has no shell.
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
-    CMD python3 -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=2)"
+    CMD ["python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=2)"]
 
 CMD ["python3", "-u", "/app/server.py"]

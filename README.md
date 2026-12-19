@@ -159,8 +159,11 @@ helm install traefik-monitor traefik-monitor/traefik-monitor \
 
 ## Local image build
 
+The image is based on Docker Hardened Images (`dhi.io/python:3.12`). Authenticate to that registry with your Docker Hub credentials, then build:
+
 ```bash
-docker build -t thiagoguaru/traefik-ui-dashboard:0.1.2 .
+docker login dhi.io
+docker build -t thiagoguaru/traefik-ui-dashboard:0.1.3 .
 ```
 
 ## Publishing

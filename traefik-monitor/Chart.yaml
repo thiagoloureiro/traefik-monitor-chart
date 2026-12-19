@@ -2,8 +2,8 @@ apiVersion: v2
 name: traefik-monitor
 description: Traefik traffic and security monitor. Streams JSON access logs, classifies humans, bots, scanners, and attacks, and serves a dashboard.
 type: application
-version: 0.1.2
-appVersion: "0.1.2"
+version: 0.1.3
+appVersion: "0.1.3"
 kubeVersion: ">=1.24.0-0"
 home: https://github.com/thiagoloureiro/traefik-monitor-chart
 icon: https://thiagoloureiro.github.io/traefik-monitor-chart/icon.png
