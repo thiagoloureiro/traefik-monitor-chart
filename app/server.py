@@ -29,6 +29,12 @@ SELF_HOST = os.environ.get("SELF_HOST", "").lower()
 RETENTION_DAYS = int(os.environ.get("RETENTION_DAYS", "14"))
 MAX_ROWS = int(os.environ.get("MAX_ROWS", "500000"))
 UI_PATH = os.environ.get("UI_PATH", "/app/index.html")
+STATIC_DIR = os.path.dirname(os.path.abspath(UI_PATH))
+STATIC_ASSETS = {
+    "/favicon.ico": ("favicon.ico", "image/x-icon"),
+    "/favicon.png": ("favicon.png", "image/png"),
+    "/apple-touch-icon.png": ("apple-touch-icon.png", "image/png"),
+}
 
 # ---------------------------------------------------------------------------
 # Classification Rules
@@ -784,11 +790,14 @@ class MonitorHandler(BaseHTTPRequestHandler):
         # Suppress noisy access logs from the dashboard itself
         return
 
-    def _send(self, code: int, body: bytes, content_type: str, extra_headers=None):
+    def _send(self, code: int, body: bytes, content_type: str, extra_headers=None, cache=False):
         self.send_response(code)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
+        if cache:
+            self.send_header("Cache-Control", "public, max-age=86400")
+        else:
+            self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "SAMEORIGIN")
         if extra_headers:
@@ -812,6 +821,18 @@ class MonitorHandler(BaseHTTPRequestHandler):
                     self._send(200, f.read(), "text/html; charset=utf-8")
             except Exception as e:
                 self._send(500, f"UI load error: {e}".encode(), "text/plain")
+            return
+
+        asset = STATIC_ASSETS.get(path)
+        if asset:
+            filename, content_type = asset
+            try:
+                with open(os.path.join(STATIC_DIR, filename), "rb") as f:
+                    self._send(200, f.read(), content_type, cache=True)
+            except FileNotFoundError:
+                self._send(404, b'{"error":"not found"}', "application/json")
+            except Exception as e:
+                self._send(500, f"Asset load error: {e}".encode(), "text/plain")
             return
 
         if path == "/api/overview":

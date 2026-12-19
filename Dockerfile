@@ -11,7 +11,7 @@ RUN groupadd --gid 1000 monitor \
 
 WORKDIR /app
 
-COPY --chown=1000:1000 app/server.py app/index.html /app/
+COPY --chown=1000:1000 app/server.py app/index.html app/favicon.ico app/favicon.png app/apple-touch-icon.png /app/
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

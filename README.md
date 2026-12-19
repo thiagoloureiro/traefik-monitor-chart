@@ -1,6 +1,10 @@
 # Traefik Monitor Helm Chart
 
 <p align="center">
+  <img src="icon.png" alt="Traefik Monitor" width="128" height="128">
+</p>
+
+<p align="center">
   <a href="https://github.com/thiagoloureiro/traefik-monitor-chart/actions/workflows/publish.yml"><img src="https://github.com/thiagoloureiro/traefik-monitor-chart/actions/workflows/publish.yml/badge.svg" alt="Publish" /></a>
   <a href="https://github.com/thiagoloureiro/traefik-monitor-chart/actions/workflows/ci.yml"><img src="https://github.com/thiagoloureiro/traefik-monitor-chart/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="https://thiagoloureiro.github.io/traefik-monitor-chart/"><img src="https://img.shields.io/badge/Helm%20repo-GitHub%20Pages-0F1689?logo=helm&logoColor=white" alt="Helm repository" /></a>
@@ -150,7 +154,7 @@ helm install traefik-monitor traefik-monitor/traefik-monitor \
 ## Local image build
 
 ```bash
-docker build -t thiagoguaru/traefik-ui-dashboard:0.1.0 .
+docker build -t thiagoguaru/traefik-ui-dashboard:0.1.1 .
 ```
 
 ## Publishing
