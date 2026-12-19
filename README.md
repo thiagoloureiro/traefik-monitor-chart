@@ -59,6 +59,12 @@ accessLog:
         CF-IPCountry: keep
         X-Forwarded-For: keep
         X-Real-IP: keep
+
+# Preserve the caller IP on the LoadBalancer. The default Cluster policy
+# rewrites the source address to a node IP.
+service:
+  spec:
+    externalTrafficPolicy: Local
 ```
 
 ```bash
@@ -100,7 +106,7 @@ The same settings as process arguments:
 | `CF-Connecting-IP`, `X-Forwarded-For`, `X-Real-IP` | Recover the real client IP behind Cloudflare or another proxy. |
 | `CF-IPCountry` | Fill the country column. |
 
-Without the proxy headers, the dashboard falls back to `ClientHost`, which is often the proxy or node IP.
+Without the proxy headers, the dashboard falls back to `ClientHost`. On Kubernetes that is often a node IP unless the Traefik Service uses `externalTrafficPolicy: Local`. Traffic that arrives through Cloudflare still uses `CF-Connecting-IP`. Direct hits to the origin IP need the preserved `ClientHost`.
 
 ### Discovery
 
@@ -154,7 +160,7 @@ helm install traefik-monitor traefik-monitor/traefik-monitor \
 ## Local image build
 
 ```bash
-docker build -t thiagoguaru/traefik-ui-dashboard:0.1.1 .
+docker build -t thiagoguaru/traefik-ui-dashboard:0.1.2 .
 ```
 
 ## Publishing
