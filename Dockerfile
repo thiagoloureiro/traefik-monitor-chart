@@ -1,4 +1,5 @@
 FROM python:3.12-slim
+RUN apt-get update && apt-get upgrade -y
 
 LABEL org.opencontainers.image.title="traefik-ui-dashboard" \
       org.opencontainers.image.description="Traefik traffic and security monitor dashboard" \
