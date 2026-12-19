@@ -31,9 +31,47 @@ Helm chart and container image for the Traefik Traffic & Security Monitor. The a
 
 - Kubernetes 1.24+
 - Helm 3
-- Traefik with JSON access logs enabled
+- Traefik with JSON access logs written to stdout
 
-Traefik must emit the fields this dashboard classifies:
+This dashboard does not call the Traefik API. It discovers Traefik pods, streams their container logs, and parses JSON access-log lines. Traefik dashboard, ping, and metrics are unrelated.
+
+### Traefik Helm chart
+
+If Traefik is installed with the official Helm chart, set these values and upgrade the release. Leave `filePath` unset so access logs stay on stdout, where Kubernetes exposes them as pod logs.
+
+```yaml
+# traefik-accesslog.yaml
+accessLog:
+  enabled: true
+  format: json
+  fields:
+    defaultMode: keep
+    headers:
+      defaultMode: drop
+      names:
+        User-Agent: keep
+        Referer: keep
+        CF-Connecting-IP: keep
+        CF-IPCountry: keep
+        X-Forwarded-For: keep
+        X-Real-IP: keep
+```
+
+```bash
+helm repo add traefik https://traefik.github.io/charts
+helm repo update
+
+helm upgrade traefik traefik/traefik \
+  --namespace traefik \
+  --reuse-values \
+  -f traefik-accesslog.yaml
+```
+
+Replace `traefik` with your Traefik Helm release name if it is different.
+
+### Traefik CLI flags
+
+The same settings as process arguments:
 
 ```text
 --accesslog=true
@@ -48,7 +86,23 @@ Traefik must emit the fields this dashboard classifies:
 --accesslog.fields.headers.names.X-Real-IP=keep
 ```
 
-The official Traefik Helm chart uses the label `app.kubernetes.io/name=traefik`. Override `traefik.labelSelector` if your Traefik pods use a different label.
+### Why these fields matter
+
+| Field / header | Used for |
+|----------------|----------|
+| JSON format, `DownstreamStatus`, `RequestMethod` | Identify a real access-log line. Common/CLF logs are ignored. |
+| `User-Agent` | Classify humans, bots, scanners, and attack tools. |
+| `Referer` | Store the request referrer. |
+| `CF-Connecting-IP`, `X-Forwarded-For`, `X-Real-IP` | Recover the real client IP behind Cloudflare or another proxy. |
+| `CF-IPCountry` | Fill the country column. |
+
+Without the proxy headers, the dashboard falls back to `ClientHost`, which is often the proxy or node IP.
+
+### Discovery
+
+- Install this chart in the Traefik namespace, or set `traefik.namespace` to that namespace.
+- Traefik pods must be `Running` and match `app.kubernetes.io/name=traefik`. That is the official chart label. Override `traefik.labelSelector` if your pods use a different label.
+- The monitor ServiceAccount needs read access to those pods and `pods/log`. This chart creates that Role in the Traefik namespace.
 
 ## Install
 
