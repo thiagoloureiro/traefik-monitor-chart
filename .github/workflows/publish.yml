@@ -141,11 +141,11 @@ jobs:
           TAG: ${{ steps.package.outputs.tag }}
           ARCHIVE: ${{ steps.package.outputs.archive }}
           CHART_VERSION: ${{ steps.package.outputs.chart_version }}
-          IMAGE: ${{ needs.docker.outputs.image }}
+          IMAGE: thiagoguaru/traefik-ui-dashboard
           VERSION: ${{ needs.docker.outputs.version }}
         run: |
           set -euo pipefail
-          NOTES="$(cat <<EOF
+          cat > "$RUNNER_TEMP/release-notes.md" <<EOF
           Traefik Traffic & Security Monitor ${CHART_VERSION}
 
           Helm repository:
@@ -153,16 +153,22 @@ jobs:
           helm repo add traefik-monitor https://thiagoloureiro.github.io/traefik-monitor-chart/
           helm repo update
           helm install traefik-monitor traefik-monitor/traefik-monitor -n traefik --create-namespace \\
-            --set auth.users="\$(htpasswd -nbB admin 'change-me')"
+            --set-string auth.users="HTPASSWD_CMD"
           \`\`\`
 
           Image: [\`${IMAGE}:${VERSION}\`](https://hub.docker.com/r/${IMAGE}/tags)
           Also tagged \`latest\` and \`sha-${GITHUB_SHA::7}\`.
           EOF
-          )"
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          path = Path(os.environ["RUNNER_TEMP"]) / "release-notes.md"
+          text = path.read_text()
+          path.write_text(text.replace("HTPASSWD_CMD", "$(htpasswd -nbB admin 'change-me')"))
+          PY
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "traefik-monitor ${CHART_VERSION}" --notes "$NOTES"
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "traefik-monitor ${CHART_VERSION}" --notes-file "$RUNNER_TEMP/release-notes.md"
             gh release upload "$TAG" "$ARCHIVE" --repo "$GITHUB_REPOSITORY" --clobber
           else
-            gh release create "$TAG" "$ARCHIVE" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "traefik-monitor ${CHART_VERSION}" --notes "$NOTES"
+            gh release create "$TAG" "$ARCHIVE" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "traefik-monitor ${CHART_VERSION}" --notes-file "$RUNNER_TEMP/release-notes.md"
           fi
