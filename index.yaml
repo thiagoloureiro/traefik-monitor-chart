@@ -10,10 +10,10 @@ entries:
           url: https://hub.docker.com/r/thiagoguaru/traefik-ui-dashboard
     apiVersion: v2
     appVersion: 0.1.0
-    created: "2026-12-19T14:41:34.592738265Z"
+    created: "2026-12-19T14:50:10.061005176Z"
     description: Traefik traffic and security monitor. Streams JSON access logs, classifies
       humans, bots, scanners, and attacks, and serves a dashboard.
-    digest: 7a21629565ba722c1f106e09dd38318c854770695bbd4b1362d836314a8a0122
+    digest: 1a33acdecdb239de98d80a315c4e93eaf0b96c5a6f41da619ba0ce8f5d868850
     home: https://github.com/thiagoloureiro/traefik-monitor-chart
     keywords:
     - traefik
@@ -32,4 +32,4 @@ entries:
     urls:
     - https://thiagoloureiro.github.io/traefik-monitor-chart/traefik-monitor-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-19T14:41:34.591710143Z"
+generated: "2026-12-19T14:50:10.06039605Z"
